@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+node_modules/
+superdoc-app/node_modules/
+dist/
+superdoc-app/dist/
+.DS_Store

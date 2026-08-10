@@ -1,0 +1,106 @@
+[
+  {
+    "customerId": "CUST-001",
+    "customerName": "Acme Industrial Supplies",
+    "statementMonth": "July 2026",
+    "openingBalance": 12500,
+    "transactions": [
+      {
+        "date": "2026-07-03",
+        "reference": "INV-1042",
+        "description": "Industrial components",
+        "debit": 18000,
+        "credit": 0
+      },
+      {
+        "date": "2026-07-12",
+        "reference": "PAY-8821",
+        "description": "Customer payment",
+        "debit": 0,
+        "credit": 10000
+      },
+      {
+        "date": "2026-07-21",
+        "reference": "INV-1067",
+        "description": "Replacement parts",
+        "debit": 7500,
+        "credit": 0
+      }
+    ],
+    "closingBalance": 28000,
+    "ageing": {
+      "current": 8000,
+      "days1To30": 7000,
+      "days31To60": 5000,
+      "days61To90": 3000,
+      "days90Plus": 5000
+    }
+  },
+  {
+    "customerId": "CUST-002",
+    "customerName": "Brightline Logistics",
+    "statementMonth": "July 2026",
+    "openingBalance": 32000,
+    "transactions": [
+      {
+        "date": "2026-07-05",
+        "reference": "INV-2201",
+        "description": "Freight services",
+        "debit": 12000,
+        "credit": 0
+      },
+      {
+        "date": "2026-07-18",
+        "reference": "PAY-9910",
+        "description": "Customer payment",
+        "debit": 0,
+        "credit": 20000
+      }
+    ],
+    "closingBalance": 24000,
+    "ageing": {
+      "current": 14000,
+      "days1To30": 6000,
+      "days31To60": 2000,
+      "days61To90": 1000,
+      "days90Plus": 1000
+    }
+  },
+  {
+    "customerId": "CUST-003",
+    "customerName": "Northstar Retail Group",
+    "statementMonth": "July 2026",
+    "openingBalance": 45000,
+    "transactions": [
+      {
+        "date": "2026-07-02",
+        "reference": "INV-3305",
+        "description": "Retail inventory",
+        "debit": 15000,
+        "credit": 0
+      },
+      {
+        "date": "2026-07-15",
+        "reference": "INV-3340",
+        "description": "Retail inventory",
+        "debit": 10000,
+        "credit": 0
+      },
+      {
+        "date": "2026-07-25",
+        "reference": "PAY-7720",
+        "description": "Customer payment",
+        "debit": 0,
+        "credit": 15000
+      }
+    ],
+    "closingBalance": 55000,
+    "ageing": {
+      "current": 10000,
+      "days1To30": 10000,
+      "days31To60": 10000,
+      "days61To90": 5000,
+      "days90Plus": 20000
+    }
+  }
+]
