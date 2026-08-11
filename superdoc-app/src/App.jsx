@@ -218,6 +218,7 @@ function App() {
     }
 
     const inserted = builder.insertField({
+      id: "customer_name",
       alias: "Customer Name",
       fieldType: "owner",
     });
@@ -232,98 +233,161 @@ function App() {
       statementData.templateData.customer_name
     );
   }
+  function populateField(alias, sourceKey) {
+    const builder = builderRef.current;
+
+    if (!builder) {
+      console.error("Template Builder is not ready.");
+      return;
+    }
+
+    const superdoc = builder.getSuperDoc();
+    const editor = superdoc?.activeEditor;
+
+    if (!editor?.doc) {
+      console.error("Document is not ready.");
+      return;
+    }
+
+    const sourceValue =
+      statementData?.templateData?.[sourceKey];
+
+    console.log(`Verified source value for ${alias}:`, sourceValue);
+
+    if (sourceValue === undefined || sourceValue === null) {
+      console.error(`No verified source value for ${alias}`);
+      return;
+    }
+
+    const controls = editor.doc.contentControls.list();
+
+    const control = controls.items?.find(
+      (item) => item.properties?.alias === alias
+    );
+
+    if (!control) {
+      console.error(`${alias} content control was not found.`);
+      return;
+    }
+
+    const result =
+      editor.doc.contentControls.replaceContent({
+        target: control.target,
+        content: String(sourceValue),
+        format: "text",
+      });
+
+    console.log(`${alias} populated:`, result);
+  }
+
+  function populateAllFields() {
+    const fields = [
+      ["Customer Name", "customer_name"],
+      ["Customer ID", "customer_id"],
+      ["Statement Month", "statement_month"],
+      ["Opening Balance", "opening_balance"],
+      ["Closing Balance", "closing_balance"],
+      ["Current", "ageing_current"],
+      ["1–30 Days", "ageing_1_30"],
+      ["31–60 Days", "ageing_31_60"],
+      ["61–90 Days", "ageing_61_90"],
+      ["90+ Days", "ageing_90_plus"],
+      ["Credit Controller Recommendation", "credit_controller_narrative"],
+    ];
+
+    for (const [alias, sourceKey] of fields) {
+      populateField(alias, sourceKey);
+    }
+
+    console.log("All scalar fields populated.");
+  }
 
   // --------------------------------------------------
   // Insert all fields
   // --------------------------------------------------
 
   function insertAllFields() {
-    const builder = builderRef.current;
+  const builder = builderRef.current;
 
-    if (!builder) {
-      console.error(
-        "Template Builder is not ready."
-      );
-      return;
-    }
-
-    const fieldsToInsert = [
-      {
-        alias: "Customer Name",
-        fieldType: "owner",
-      },
-      {
-        alias: "Customer ID",
-        fieldType: "owner",
-      },
-      {
-        alias: "Statement Month",
-        fieldType: "owner",
-      },
-      {
-        alias: "Opening Balance",
-        fieldType: "owner",
-      },
-      {
-        alias: "Closing Balance",
-        fieldType: "owner",
-      },
-      {
-        alias: "Current",
-        fieldType: "owner",
-      },
-      {
-        alias: "1–30 Days",
-        fieldType: "owner",
-      },
-      {
-        alias: "31–60 Days",
-        fieldType: "owner",
-      },
-      {
-        alias: "61–90 Days",
-        fieldType: "owner",
-      },
-      {
-        alias: "90+ Days",
-        fieldType: "owner",
-      },
-      {
-        alias: "Transaction Date",
-        fieldType: "owner",
-      },
-      {
-        alias: "Transaction Reference",
-        fieldType: "owner",
-      },
-      {
-        alias: "Transaction Description",
-        fieldType: "owner",
-      },
-      {
-        alias: "Transaction Debit",
-        fieldType: "owner",
-      },
-      {
-        alias: "Transaction Credit",
-        fieldType: "owner",
-      },
-      {
-        alias: "Credit Controller Narrative",
-        fieldType: "owner",
-      },
-    ];
-
-    fieldsToInsert.forEach((field) => {
-      const inserted = builder.insertField(field);
-
-      console.log(
-        "Inserted field:",
-        field.alias,
-        inserted
-      );
-    });
+  if (!builder) {
+    console.error("Template Builder is not ready.");
+    return;
   }
+
+  const fieldsToInsert = [
+    {
+      alias: "Customer Name",
+      fieldType: "owner",
+      placeholder: "{{ customer_name }}",
+    },
+    {
+      alias: "Customer ID",
+      fieldType: "owner",
+      placeholder: "{{ customer_id }}",
+    },
+    {
+      alias: "Statement Month",
+      fieldType: "owner",
+      placeholder: "{{ statement_month }}",
+    },
+    {
+      alias: "Opening Balance",
+      fieldType: "owner",
+      placeholder: "{{ opening_balance }}",
+    },
+    {
+      alias: "Closing Balance",
+      fieldType: "owner",
+      placeholder: "{{ closing_balance }}",
+    },
+    {
+      alias: "Current",
+      fieldType: "owner",
+      placeholder: "{{ ageing_current }}",
+    },
+    {
+      alias: "1–30 Days",
+      fieldType: "owner",
+      placeholder: "{{ ageing_1_30 }}",
+    },
+    {
+      alias: "31–60 Days",
+      fieldType: "owner",
+      placeholder: "{{ ageing_31_60 }}",
+    },
+    {
+      alias: "61–90 Days",
+      fieldType: "owner",
+      placeholder: "{{ ageing_61_90 }}",
+    },
+    {
+      alias: "90+ Days",
+      fieldType: "owner",
+      placeholder: "{{ ageing_90_plus }}",
+    },
+    {
+      alias: "Credit Controller Recommendation",
+      fieldType: "owner",
+      placeholder: "{{ credit_controller_narrative }}",
+    },
+  ];
+
+  console.log("Starting field insertion...");
+
+  fieldsToInsert.forEach((field) => {
+    const inserted = builder.insertField({
+      alias: field.alias,
+      fieldType: field.fieldType,
+    });
+
+    console.log(
+      `Inserted field: ${field.alias}`,
+      inserted
+    );
+  });
+
+  console.log("Finished inserting fields.");
+}
 
   // --------------------------------------------------
   // SuperDoc field insertion callback
@@ -353,22 +417,6 @@ function App() {
       "Field tag:",
       field.tag
     );
-
-    /*const builder = builderRef.current;
-
-    const superdoc =
-      builder?.getSuperDoc();
-
-    const editor =
-      superdoc?.activeEditor;
-
-    if (!editor?.doc) {
-      console.error(
-        "Document not ready"
-      );
-
-      return;
-    }*/
 
 
     if (
@@ -452,9 +500,48 @@ function App() {
         <div className="template-actions">
 
           <button
+            onClick={insertCustomerField}
+            disabled={!statementData}
+          >
+            Insert Customer Name
+          </button>
+          <button
+  onClick={() =>
+    builderRef.current?.insertField({
+      id: "customer_id",
+      alias: "Customer ID",
+      fieldType: "owner",
+    })
+  }
+  disabled={!statementData}
+>
+  Insert Customer ID
+</button>
+          <button
+            onClick={insertAllFields}
+            disabled={!statementData}
+          >
+            Insert All Fields
+          </button>
+
+          <button
+            onClick={populateAllFields}
+            disabled={!statementData}
+          >
+            Populate All Fields
+          </button>
+          <button
             onClick={inspectDocument}
           >
             Inspect Document
+          </button>
+          <button
+            onClick={() =>
+              populateField("Customer Name", "customer_name")
+            }
+            disabled={!statementData}
+          >
+            Populate Customer Name
           </button>
 
 
