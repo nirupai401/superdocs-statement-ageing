@@ -16,8 +16,8 @@ Each statement includes:
 - Transaction rows
 - Closing balance
 - Ageing buckets
-- Credit-controller narrative
-- Source-figure verification
+- Credit-controller narrative with a single recommended action
+-  Source-figure verification
 
 ## Source data handling
 
@@ -30,7 +30,7 @@ Closing balance and ageing values are taken from the source data rather than der
 ## Narrative verification
 
 The credit-controller narrative is generated from selected source facts.
-
+The narrative also contains a single recommended credit-control action based on the account position.
 Before the narrative is written to the final document, the verification step:
 
 1. Builds an index of authoritative source figures.
@@ -64,11 +64,13 @@ Transaction rows were successfully carried into the generated document from the 
 
 Opening balance, closing balance, and ageing values were also carried from the source data into the statement.
 
-The generated narrative uses source values rather than recalculating totals from document text.
+No totals were recomputed by reading generated document rows or generated prose.
 
-### Where verification was important
+### Where it did not hold
 
-The narrative initially exposed a non-financial number (`90`) from the phrase describing the `90+` ageing bucket. The verification logic was adjusted so that this bucket label was not treated as a financial figure.
+The initial narrative verification treated the `90` in the `90+` ageing bucket label as a financial figure. This was not an authoritative source amount and therefore could not be matched to the source figure index.
+
+The verification logic was adjusted to ignore ageing bucket labels such as `90+` while continuing to inspect currency figures.
 
 After that adjustment, the final narrative verification passed and only traceable currency figures were accepted.
 
@@ -83,7 +85,7 @@ The verification test suite covers:
 - Rejecting untraceable narrative figures
 - Generating a narrative using verified source figures
 
-All tests pass.
+All 8 verification tests pass.
 
 ## Main implementation
 
