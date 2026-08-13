@@ -107,7 +107,7 @@ const fields = [
 ];
 
 function App() {
-  console.log("App started");
+ 
   const builderRef = useRef(null);
 
   const [statementData, setStatementData] = useState(null);
@@ -333,13 +333,11 @@ function populateAllTransactions() {
           nodeId: tableResult.nodeId,
         });
 
-      // Row index:
-      //
       // 0 = header
       // 1 = transaction 1
       // 2 = transaction 2
       // 3 = transaction 3
-      //
+
       const rowIndex =
         transactionIndex + 1;
 
@@ -372,7 +370,7 @@ function populateAllTransactions() {
           cellResult
         );
       }
-    
+    } // IMPORTANT: closes transaction loop
 
     // --------------------------------------------
     // VERIFY FINAL TABLE
@@ -409,7 +407,6 @@ function populateAllTransactions() {
     console.log(
       "All transactions populated successfully."
     );
-  }
 
   } catch (error) {
     console.error(
@@ -726,7 +723,7 @@ console.log("All fields populated.");
   // Render
   // --------------------------------------------------
 
-  console.log("About to render App");
+  
   return (
     <div>
       <header className="app-header">
