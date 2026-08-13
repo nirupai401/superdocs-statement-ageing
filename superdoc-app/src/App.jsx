@@ -144,59 +144,6 @@ function App() {
   }, []);
 
   // --------------------------------------------------
-  // Inspect SuperDoc
-  // --------------------------------------------------
-
-  function inspectDocument() {
-    const builder = builderRef.current;
-
-    const superdoc = builder?.getSuperDoc();
-
-    console.log("SuperDoc instance:", superdoc);
-
-    const editor = superdoc?.activeEditor;
-
-    console.log("Active editor:", editor);
-
-    console.log(
-      "Template Builder fields:",
-      builder?.getFields()
-    );
-
-    if (editor?.doc) {
-      const capabilities = editor.doc.capabilities();
-
-      console.log(
-        "Document capabilities:",
-        capabilities
-      );
-
-      console.log(
-        "Document operation names:",
-        Object.keys(capabilities.operations)
-      );
-
-      console.log(
-        "Field-related operations:",
-        Object.keys(capabilities.operations).filter(
-          (name) =>
-            /field|control|sdt|content/i.test(name)
-        )
-      );
-
-      console.log(
-        "Content controls:",
-        editor.doc.contentControls?.list?.()
-      );
-
-      console.log(
-        "Document fields:",
-        editor.doc.fields?.list?.()
-      );
-    }
-  }
-
-  // --------------------------------------------------
   // Insert Customer Name field
   // --------------------------------------------------
 
@@ -204,34 +151,455 @@ function App() {
     const builder = builderRef.current;
 
     if (!builder) {
-      console.error(
-        "Template Builder is not ready."
-      );
+      console.error("Template Builder is not ready.");
       return;
     }
 
-    if (!statementData) {
-      console.error(
-        "Statement data is not loaded."
-      );
+    const superdoc = builder.getSuperDoc();
+    const editor = superdoc?.activeEditor;
+
+    if (!editor?.doc) {
+      console.error("Document is not ready.");
       return;
     }
 
-    const inserted = builder.insertField({
-      id: "customer_name",
-      alias: "Customer Name",
-      fieldType: "owner",
+    try {
+      // Find the existing placeholder
+      const result = editor.doc.query.match({
+        select: {
+          type: "text",
+          pattern: "{{ customer_name }}",
+        },
+        require: "first",
+      });
+
+      const match = result?.items?.[0];
+
+      if (!match) {
+        console.error("{{ customer_name }} was not found.");
+        return;
+      }
+
+      console.log("Customer placeholder found:", match);
+
+      // Replace the placeholder text with the actual value
+      const sourceValue =
+        statementData?.templateData?.customer_name;
+
+      if (!sourceValue) {
+        console.error("Customer Name value is missing.");
+        return;
+      }
+
+      const result2 = editor.doc.replace({
+        target: match.target,
+        text: String(sourceValue),
+      });
+
+      console.log(
+        "Customer Name placeholder replaced:",
+        result2
+      );
+
+    } catch (error) {
+      console.error(
+        "Customer Name replacement failed:",
+        error
+      );
+    }
+  }
+  
+
+function populateAllTransactions() {
+  const builder = builderRef.current;
+
+  if (!builder) {
+    console.error("Template Builder is not ready.");
+    return;
+  }
+
+  const superdoc = builder.getSuperDoc();
+  const editor = superdoc?.activeEditor;
+
+  if (!editor?.doc) {
+    console.error("SuperDoc editor/document is not ready.");
+    return;
+  }
+
+  const transactions =
+    statementData?.statement?.transactions;
+
+  if (!transactions?.length) {
+    console.error("No transactions found.");
+    return;
+  }
+
+  console.log(
+    "Transactions to populate:",
+    transactions
+  );
+
+  try {
+    // --------------------------------------------
+    // GET DOCUMENT
+    // --------------------------------------------
+
+    const document = editor.doc.get({
+      type: "document",
     });
 
+    // --------------------------------------------
+    // FIND TRANSACTION TABLE
+    // --------------------------------------------
+
+    let transactionTable = null;
+
+    for (const item of document.body) {
+      if (item.kind !== "table") continue;
+
+      const rows = item.table?.rows || [];
+      const columns = item.table?.columns || [];
+
+      if (
+        columns.length === 5 &&
+        rows.length >= 2
+      ) {
+        transactionTable = item;
+        break;
+      }
+    }
+
+    if (!transactionTable) {
+      console.error(
+        "Transactions table was not found."
+      );
+      return;
+    }
+
     console.log(
-      "Inserted SuperDoc field:",
-      inserted
+      "Transactions table found:",
+      transactionTable
+    );
+
+    // --------------------------------------------
+    // GET API TABLE REFERENCE
+    // --------------------------------------------
+
+    let tableResult =
+      editor.doc.tables.get({
+        nodeId: transactionTable.id,
+      });
+
+    console.log(
+      "Transaction table API result:",
+      tableResult
+    );
+
+    // --------------------------------------------
+    // POPULATE FIRST TRANSACTION
+    // --------------------------------------------
+
+    const firstTransaction = transactions[0];
+
+    const firstReplacements = [
+      [
+        "{{ transaction_date }}",
+        firstTransaction.date,
+      ],
+      [
+        "{{ transaction_reference }}",
+        firstTransaction.reference,
+      ],
+      [
+        "{{ transaction_description }}",
+        firstTransaction.description,
+      ],
+      [
+        "{{ transaction_debit }}",
+        firstTransaction.debit,
+      ],
+      [
+        "{{ transaction_credit }}",
+        firstTransaction.credit,
+      ],
+    ];
+
+    for (const [placeholder, value] of firstReplacements) {
+      const result =
+        editor.doc.query.match({
+          select: {
+            type: "text",
+            pattern: placeholder,
+          },
+          require: "first",
+        });
+
+      const match =
+        result?.items?.[0];
+
+      if (!match) {
+        console.error(
+          `${placeholder} was not found.`
+        );
+        continue;
+      }
+
+      const replaceResult =
+        editor.doc.replace({
+          target: match.target,
+          text: String(value ?? ""),
+        });
+
+      console.log(
+        `${placeholder} replaced:`,
+        replaceResult
+      );
+    }
+
+    // --------------------------------------------
+    // INSERT + POPULATE REMAINING TRANSACTIONS
+    // --------------------------------------------
+
+    for (
+      let transactionIndex = 1;
+      transactionIndex < transactions.length;
+      transactionIndex++
+    ) {
+      const transaction =
+        transactions[transactionIndex];
+
+      console.log(
+        `Adding transaction ${transactionIndex + 1}:`,
+        transaction
+      );
+
+      // Insert a new row
+      const insertResult =
+        editor.doc.tables.insertRow({
+          target: tableResult.address,
+        });
+
+      console.log(
+        "Inserted transaction row:",
+        insertResult
+      );
+
+      if (!insertResult?.success) {
+        console.error(
+          "Failed to insert transaction row."
+        );
+        continue;
+      }
+
+      // Refresh table reference
+      tableResult =
+        editor.doc.tables.get({
+          nodeId: tableResult.nodeId,
+        });
+
+      // Row index:
+      //
+      // 0 = header
+      // 1 = transaction 1
+      // 2 = transaction 2
+      // 3 = transaction 3
+      //
+      const rowIndex =
+        transactionIndex + 1;
+
+      const values = [
+        transaction.date,
+        transaction.reference,
+        transaction.description,
+        transaction.debit,
+        transaction.credit,
+      ];
+
+      // Fill all 5 cells
+      for (
+        let columnIndex = 0;
+        columnIndex < values.length;
+        columnIndex++
+      ) {
+        const cellResult =
+          editor.doc.tables.setCellText({
+            target: tableResult.address,
+            rowIndex,
+            columnIndex,
+            text: String(
+              values[columnIndex] ?? ""
+            ),
+          });
+
+        console.log(
+          `Transaction ${transactionIndex + 1}, column ${columnIndex}:`,
+          cellResult
+        );
+      }
+    }
+
+    // --------------------------------------------
+    // VERIFY FINAL TABLE
+    // --------------------------------------------
+
+    const finalDocument =
+      editor.doc.get({
+        type: "document",
+      });
+
+    let finalTable = null;
+
+    for (const item of finalDocument.body) {
+      if (item.kind !== "table") continue;
+
+      if (
+        item.table?.columns?.length === 5
+      ) {
+        finalTable = item;
+        break;
+      }
+    }
+
+    console.log(
+      "FINAL TRANSACTION TABLE:",
+      finalTable
     );
 
     console.log(
-      "Verified source value:",
-      statementData.templateData.customer_name
+      "FINAL TRANSACTION ROW COUNT:",
+      finalTable?.table?.rows?.length
     );
+
+    console.log(
+      "All transactions populated successfully."
+    );
+
+  } catch (error) {
+    console.error(
+      "Transaction population failed:",
+      error
+    );
+  }
+}
+
+  function insertCustomerIdField() {
+    const builder = builderRef.current;
+
+    if (!builder) {
+      console.error("Template Builder is not ready.");
+      return;
+    }
+
+    const superdoc = builder.getSuperDoc();
+    const editor = superdoc?.activeEditor;
+
+    if (!editor?.doc) {
+      console.error("Document is not ready.");
+      return;
+    }
+
+    try {
+      const result = editor.doc.query.match({
+        select: {
+          type: "text",
+          pattern: "{{ customer_id }}",
+        },
+        require: "first",
+      });
+
+      const match = result?.items?.[0];
+
+      if (!match) {
+        console.error("{{ customer_id }} was not found.");
+        return;
+      }
+
+      console.log("Customer ID placeholder found:", match);
+
+      const sourceValue =
+        statementData?.templateData?.customer_id;
+
+      if (
+        sourceValue === undefined ||
+        sourceValue === null
+      ) {
+        console.error("Customer ID value is missing.");
+        return;
+      }
+
+      const result2 = editor.doc.replace({
+        target: match.target,
+        text: String(sourceValue),
+      });
+
+      console.log(
+        "Customer ID placeholder replaced:",
+        result2
+      );
+
+    } catch (error) {
+      console.error(
+        "Customer ID replacement failed:",
+        error
+      );
+    }
+  }
+
+  function replaceTemplateField(placeholder, sourceKey) {
+    const builder = builderRef.current;
+
+    if (!builder) {
+      console.error("Template Builder is not ready.");
+      return;
+    }
+
+    const superdoc = builder.getSuperDoc();
+    const editor = superdoc?.activeEditor;
+
+    if (!editor?.doc) {
+      console.error("Document is not ready.");
+      return;
+    }
+
+    const sourceValue =
+      statementData?.templateData?.[sourceKey];
+
+    if (sourceValue === undefined || sourceValue === null) {
+      console.error(`No value found for ${sourceKey}`);
+      return;
+    }
+
+    try {
+      const result = editor.doc.query.match({
+        select: {
+          type: "text",
+          pattern: placeholder,
+        },
+        require: "first",
+      });
+
+      const match = result?.items?.[0];
+
+      if (!match) {
+        console.error(`${placeholder} was not found.`);
+        return;
+      }
+
+      const replacement = editor.doc.replace({
+        target: match.target,
+        text: String(sourceValue),
+      });
+
+      console.log(
+        `${placeholder} replaced:`,
+        replacement
+      );
+    } catch (error) {
+      console.error(
+        `Failed to replace ${placeholder}:`,
+        error
+      );
+    }
   }
   function populateField(alias, sourceKey) {
     const builder = builderRef.current;
@@ -280,26 +648,83 @@ function App() {
     console.log(`${alias} populated:`, result);
   }
 
-  function populateAllFields() {
-    const fields = [
-      ["Customer Name", "customer_name"],
-      ["Customer ID", "customer_id"],
-      ["Statement Month", "statement_month"],
-      ["Opening Balance", "opening_balance"],
-      ["Closing Balance", "closing_balance"],
-      ["Current", "ageing_current"],
-      ["1–30 Days", "ageing_1_30"],
-      ["31–60 Days", "ageing_31_60"],
-      ["61–90 Days", "ageing_61_90"],
-      ["90+ Days", "ageing_90_plus"],
-      ["Credit Controller Recommendation", "credit_controller_narrative"],
-    ];
+  async function populateAllFields() {
+    console.log("Starting Populate All Fields...");
 
-    for (const [alias, sourceKey] of fields) {
-      populateField(alias, sourceKey);
+    if (!statementData) {
+      console.error("Statement data is not loaded.");
+      return;
     }
 
-    console.log("All scalar fields populated.");
+    console.log(
+      "TRANSACTIONS SOURCE DATA:",
+      statementData
+    );
+
+    console.log(
+      "TRANSACTIONS:",
+      statementData.statement.transactions
+    );
+
+    const fields = [
+      {
+        placeholder: "{{ customer_name }}",
+        sourceKey: "customer_name",
+      },
+      {
+        placeholder: "{{ customer_id }}",
+        sourceKey: "customer_id",
+      },
+      {
+        placeholder: "{{ statement_month }}",
+        sourceKey: "statement_month",
+      },
+      {
+        placeholder: "{{ opening_balance }}",
+        sourceKey: "opening_balance",
+      },
+      {
+        placeholder: "{{ closing_balance }}",
+        sourceKey: "closing_balance",
+      },
+      {
+        placeholder: "{{ ageing_current }}",
+        sourceKey: "ageing_current",
+      },
+      {
+        placeholder: "{{ ageing_1_30 }}",
+        sourceKey: "ageing_1_30",
+      },
+      {
+        placeholder: "{{ ageing_31_60 }}",
+        sourceKey: "ageing_31_60",
+      },
+      {
+        placeholder: "{{ ageing_61_90 }}",
+        sourceKey: "ageing_61_90",
+      },
+      {
+        placeholder: "{{ ageing_90_plus }}",
+        sourceKey: "ageing_90_plus",
+      },
+      {
+        placeholder: "{{ credit_controller_narrative }}",
+        sourceKey: "credit_controller_narrative",
+      },
+    ];
+
+    for (const field of fields) {
+      console.log(
+        `Replacing ${field.placeholder} with ${field.sourceKey}`
+      );
+
+      replaceTemplateField(
+        field.placeholder,
+        field.sourceKey
+      );
+    }
+
+    console.log("All fields populated.");
   }
 
   // --------------------------------------------------
@@ -307,87 +732,76 @@ function App() {
   // --------------------------------------------------
 
   function insertAllFields() {
-  const builder = builderRef.current;
+    const builder = builderRef.current;
 
-  if (!builder) {
-    console.error("Template Builder is not ready.");
-    return;
+    if (!builder) {
+      console.error("Template Builder is not ready.");
+      return;
+    }
+
+    const fieldsToInsert = [
+      {
+        alias: "Customer Name",
+        fieldType: "owner",
+        placeholder: "{{ customer_name }}",
+      },
+      {
+        alias: "Customer ID",
+        fieldType: "owner",
+        placeholder: "{{ customer_id }}",
+      },
+      {
+        alias: "Statement Month",
+        fieldType: "owner",
+        placeholder: "{{ statement_month }}",
+      },
+      {
+        alias: "Opening Balance",
+        fieldType: "owner",
+        placeholder: "{{ opening_balance }}",
+      },
+      {
+        alias: "Closing Balance",
+        fieldType: "owner",
+        placeholder: "{{ closing_balance }}",
+      },
+      {
+        alias: "Current",
+        fieldType: "owner",
+        placeholder: "{{ ageing_current }}",
+      },
+      {
+        alias: "1–30 Days",
+        fieldType: "owner",
+        placeholder: "{{ ageing_1_30 }}",
+      },
+      {
+        alias: "31–60 Days",
+        fieldType: "owner",
+        placeholder: "{{ ageing_31_60 }}",
+      },
+      {
+        alias: "61–90 Days",
+        fieldType: "owner",
+        placeholder: "{{ ageing_61_90 }}",
+      },
+      {
+        alias: "90+ Days",
+        fieldType: "owner",
+        placeholder: "{{ ageing_90_plus }}",
+      },
+      {
+        alias: "Credit Controller Recommendation",
+        fieldType: "owner",
+        placeholder: "{{ credit_controller_narrative }}",
+      },
+    ];
+
+    console.log("Starting field insertion...");
+
+
+    console.log("Finished inserting fields.");
   }
-
-  const fieldsToInsert = [
-    {
-      alias: "Customer Name",
-      fieldType: "owner",
-      placeholder: "{{ customer_name }}",
-    },
-    {
-      alias: "Customer ID",
-      fieldType: "owner",
-      placeholder: "{{ customer_id }}",
-    },
-    {
-      alias: "Statement Month",
-      fieldType: "owner",
-      placeholder: "{{ statement_month }}",
-    },
-    {
-      alias: "Opening Balance",
-      fieldType: "owner",
-      placeholder: "{{ opening_balance }}",
-    },
-    {
-      alias: "Closing Balance",
-      fieldType: "owner",
-      placeholder: "{{ closing_balance }}",
-    },
-    {
-      alias: "Current",
-      fieldType: "owner",
-      placeholder: "{{ ageing_current }}",
-    },
-    {
-      alias: "1–30 Days",
-      fieldType: "owner",
-      placeholder: "{{ ageing_1_30 }}",
-    },
-    {
-      alias: "31–60 Days",
-      fieldType: "owner",
-      placeholder: "{{ ageing_31_60 }}",
-    },
-    {
-      alias: "61–90 Days",
-      fieldType: "owner",
-      placeholder: "{{ ageing_61_90 }}",
-    },
-    {
-      alias: "90+ Days",
-      fieldType: "owner",
-      placeholder: "{{ ageing_90_plus }}",
-    },
-    {
-      alias: "Credit Controller Recommendation",
-      fieldType: "owner",
-      placeholder: "{{ credit_controller_narrative }}",
-    },
-  ];
-
-  console.log("Starting field insertion...");
-
-  fieldsToInsert.forEach((field) => {
-    const inserted = builder.insertField({
-      alias: field.alias,
-      fieldType: field.fieldType,
-    });
-
-    console.log(
-      `Inserted field: ${field.alias}`,
-      inserted
-    );
-  });
-
-  console.log("Finished inserting fields.");
-}
 
   // --------------------------------------------------
   // SuperDoc field insertion callback
@@ -500,62 +914,18 @@ function App() {
         <div className="template-actions">
 
           <button
-            onClick={insertCustomerField}
-            disabled={!statementData}
-          >
-            Insert Customer Name
-          </button>
-          <button
-  onClick={() =>
-    builderRef.current?.insertField({
-      id: "customer_id",
-      alias: "Customer ID",
-      fieldType: "owner",
-    })
-  }
-  disabled={!statementData}
->
-  Insert Customer ID
-</button>
-          <button
-            onClick={insertAllFields}
-            disabled={!statementData}
-          >
-            Insert All Fields
-          </button>
-
-          <button
             onClick={populateAllFields}
             disabled={!statementData}
           >
             Populate All Fields
           </button>
-          <button
-            onClick={inspectDocument}
-          >
-            Inspect Document
-          </button>
-          <button
-            onClick={() =>
-              populateField("Customer Name", "customer_name")
-            }
-            disabled={!statementData}
-          >
-            Populate Customer Name
-          </button>
 
-
-          <button
-            onClick={() => {
-              console.log(
-                "Template data:",
-                statementData?.templateData
-              );
-            }}
-          >
-            Inspect Statement Data
-          </button>
-
+<button
+  onClick={populateAllTransactions}
+  disabled={!statementData}
+>
+  Populate All Transactions
+</button>
           <button
             onClick={async () => {
               try {
