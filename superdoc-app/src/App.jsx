@@ -1,3 +1,4 @@
+
 import { useEffect, useRef, useState } from "react";
 import SuperDocTemplateBuilder from "@superdoc-dev/template-builder";
 
@@ -106,6 +107,7 @@ const fields = [
 ];
 
 function App() {
+  console.log("App started");
   const builderRef = useRef(null);
 
   const [statementData, setStatementData] = useState(null);
@@ -143,73 +145,7 @@ function App() {
     loadStatement();
   }, []);
 
-  // --------------------------------------------------
-  // Insert Customer Name field
-  // --------------------------------------------------
-
-  function insertCustomerField() {
-    const builder = builderRef.current;
-
-    if (!builder) {
-      console.error("Template Builder is not ready.");
-      return;
-    }
-
-    const superdoc = builder.getSuperDoc();
-    const editor = superdoc?.activeEditor;
-
-    if (!editor?.doc) {
-      console.error("Document is not ready.");
-      return;
-    }
-
-    try {
-      // Find the existing placeholder
-      const result = editor.doc.query.match({
-        select: {
-          type: "text",
-          pattern: "{{ customer_name }}",
-        },
-        require: "first",
-      });
-
-      const match = result?.items?.[0];
-
-      if (!match) {
-        console.error("{{ customer_name }} was not found.");
-        return;
-      }
-
-      console.log("Customer placeholder found:", match);
-
-      // Replace the placeholder text with the actual value
-      const sourceValue =
-        statementData?.templateData?.customer_name;
-
-      if (!sourceValue) {
-        console.error("Customer Name value is missing.");
-        return;
-      }
-
-      const result2 = editor.doc.replace({
-        target: match.target,
-        text: String(sourceValue),
-      });
-
-      console.log(
-        "Customer Name placeholder replaced:",
-        result2
-      );
-
-    } catch (error) {
-      console.error(
-        "Customer Name replacement failed:",
-        error
-      );
-    }
-  }
-  
-
+ 
 function populateAllTransactions() {
   const builder = builderRef.current;
 
@@ -436,7 +372,7 @@ function populateAllTransactions() {
           cellResult
         );
       }
-    }
+    
 
     // --------------------------------------------
     // VERIFY FINAL TABLE
@@ -473,6 +409,7 @@ function populateAllTransactions() {
     console.log(
       "All transactions populated successfully."
     );
+  }
 
   } catch (error) {
     console.error(
@@ -482,68 +419,7 @@ function populateAllTransactions() {
   }
 }
 
-  function insertCustomerIdField() {
-    const builder = builderRef.current;
-
-    if (!builder) {
-      console.error("Template Builder is not ready.");
-      return;
-    }
-
-    const superdoc = builder.getSuperDoc();
-    const editor = superdoc?.activeEditor;
-
-    if (!editor?.doc) {
-      console.error("Document is not ready.");
-      return;
-    }
-
-    try {
-      const result = editor.doc.query.match({
-        select: {
-          type: "text",
-          pattern: "{{ customer_id }}",
-        },
-        require: "first",
-      });
-
-      const match = result?.items?.[0];
-
-      if (!match) {
-        console.error("{{ customer_id }} was not found.");
-        return;
-      }
-
-      console.log("Customer ID placeholder found:", match);
-
-      const sourceValue =
-        statementData?.templateData?.customer_id;
-
-      if (
-        sourceValue === undefined ||
-        sourceValue === null
-      ) {
-        console.error("Customer ID value is missing.");
-        return;
-      }
-
-      const result2 = editor.doc.replace({
-        target: match.target,
-        text: String(sourceValue),
-      });
-
-      console.log(
-        "Customer ID placeholder replaced:",
-        result2
-      );
-
-    } catch (error) {
-      console.error(
-        "Customer ID replacement failed:",
-        error
-      );
-    }
-  }
+  
 
   function replaceTemplateField(placeholder, sourceKey) {
     const builder = builderRef.current;
@@ -712,19 +588,21 @@ function populateAllTransactions() {
         sourceKey: "credit_controller_narrative",
       },
     ];
+   for (const field of fields) {
+  console.log(
+    `Replacing ${field.placeholder} with ${field.sourceKey}`
+  );
 
-    for (const field of fields) {
-      console.log(
-        `Replacing ${field.placeholder} with ${field.sourceKey}`
-      );
+  replaceTemplateField(
+    field.placeholder,
+    field.sourceKey
+  );
+}
 
-      replaceTemplateField(
-        field.placeholder,
-        field.sourceKey
-      );
-    }
+// Populate transactions
+populateAllTransactions();
 
-    console.log("All fields populated.");
+console.log("All fields populated.");
   }
 
   // --------------------------------------------------
@@ -848,9 +726,9 @@ function populateAllTransactions() {
   // Render
   // --------------------------------------------------
 
+  console.log("About to render App");
   return (
-    <div className="app">
-
+    <div>
       <header className="app-header">
         <div>
           <h1>
@@ -920,12 +798,7 @@ function populateAllTransactions() {
             Populate All Fields
           </button>
 
-<button
-  onClick={populateAllTransactions}
-  disabled={!statementData}
->
-  Populate All Transactions
-</button>
+
           <button
             onClick={async () => {
               try {
@@ -1007,5 +880,6 @@ function populateAllTransactions() {
     </div>
   );
 }
+
 
 export default App;
