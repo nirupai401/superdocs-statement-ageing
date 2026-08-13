@@ -416,6 +416,409 @@ function populateAllTransactions() {
   }
 }
 
+function populateVerifiedNarrative() {
+  const builder = builderRef.current;
+
+  if (!builder) {
+    console.error(
+      "Template Builder is not ready."
+    );
+    return false;
+  }
+
+  const superdoc = builder.getSuperDoc();
+  const editor = superdoc?.activeEditor;
+
+  if (!editor?.doc) {
+    console.error(
+      "SuperDoc editor/document is not ready."
+    );
+    return false;
+  }
+
+  const narrative =
+    statementData?.templateData
+      ?.credit_controller_narrative;
+
+  if (!narrative) {
+    console.error(
+      "Credit controller narrative is missing."
+    );
+
+    return false;
+  }
+
+  // --------------------------------------------------
+  // VERIFY BEFORE PRINTING
+  // --------------------------------------------------
+
+  const verification =
+    verifyNarrativeFigures(
+      narrative,
+      statementData
+    );
+
+  console.log(
+    "Narrative verification result:",
+    verification
+  );
+
+  // --------------------------------------------------
+  // IMPORTANT:
+  // DO NOT PRINT AN INVALID NARRATIVE
+  // --------------------------------------------------
+
+  if (!verification.valid) {
+    console.error(
+      "Narrative was NOT printed because verification failed.",
+      verification.unmatched
+    );
+
+    return false;
+  }
+
+  // --------------------------------------------------
+  // FIND NARRATIVE PLACEHOLDER
+  // --------------------------------------------------
+
+  const result =
+    editor.doc.query.match({
+      select: {
+        type: "text",
+        pattern:
+          "{{ credit_controller_narrative }}",
+      },
+      require: "first",
+    });
+
+  const match =
+    result?.items?.[0];
+
+  if (!match) {
+    console.error(
+      "{{ credit_controller_narrative }} was not found."
+    );
+
+    return false;
+  }
+
+  // --------------------------------------------------
+  // ONLY VERIFIED NARRATIVE REACHES THE DOCUMENT
+  // --------------------------------------------------
+
+  const replacement =
+    editor.doc.replace({
+      target: match.target,
+      text: narrative,
+    });
+
+  console.log(
+    "Verified credit controller narrative replaced:",
+    replacement
+  );
+
+  return true;
+}
+
+function verifyNarrativeFigures(narrative, statementData) {
+  if (
+    typeof narrative !== "string" ||
+    !narrative.trim()
+  ) {
+    return {
+      valid: false,
+      figures: [],
+      unmatched: [],
+      message: "Narrative is empty.",
+    };
+  }
+
+  // --------------------------------------------------
+  // SOURCE VALUES
+  // --------------------------------------------------
+  // These are the authoritative values.
+  // We NEVER calculate totals from the rendered
+  // document or from the narrative.
+  // --------------------------------------------------
+
+  const templateData =
+    statementData?.templateData || {};
+
+  const sourceFigures = [];
+
+  const sourceFields = [
+    "opening_balance",
+    "closing_balance",
+    "ageing_current",
+    "ageing_1_30",
+    "ageing_31_60",
+    "ageing_61_90",
+    "ageing_90_plus",
+  ];
+
+  for (const field of sourceFields) {
+    const value = templateData[field];
+
+    if (
+      value !== undefined &&
+      value !== null &&
+      value !== ""
+    ) {
+      sourceFigures.push({
+        source: `templateData.${field}`,
+        value,
+      });
+    }
+  }
+
+  // --------------------------------------------------
+  // TRANSACTION SOURCE VALUES
+  // --------------------------------------------------
+
+  const transactions =
+    statementData?.statement?.transactions || [];
+
+  transactions.forEach((transaction, index) => {
+    if (
+      transaction.debit !== undefined &&
+      transaction.debit !== null
+    ) {
+      sourceFigures.push({
+        source: `statement.transactions[${index}].debit`,
+        value: transaction.debit,
+      });
+    }
+
+    if (
+      transaction.credit !== undefined &&
+      transaction.credit !== null
+    ) {
+      sourceFigures.push({
+        source: `statement.transactions[${index}].credit`,
+        value: transaction.credit,
+      });
+    }
+  });
+
+  // --------------------------------------------------
+  // NORMALIZE NUMBERS
+  // --------------------------------------------------
+
+  function normalizeNumber(value) {
+    if (
+      value === undefined ||
+      value === null
+    ) {
+      return null;
+    }
+
+    const cleaned = String(value)
+      .replace(/[₹$€£,\s]/g, "")
+      .trim();
+
+    const number = Number(cleaned);
+
+    return Number.isFinite(number)
+      ? number
+      : null;
+  }
+
+  // --------------------------------------------------
+  // BUILD AUTHORITATIVE SOURCE FIGURE LIST
+  // --------------------------------------------------
+
+  const normalizedSourceFigures =
+    sourceFigures
+      .map((item) => ({
+        source: item.source,
+        originalValue: item.value,
+        normalizedValue:
+          normalizeNumber(item.value),
+      }))
+      .filter(
+        (item) =>
+          item.normalizedValue !== null
+      );
+
+  console.log(
+    "Narrative source figures:",
+    normalizedSourceFigures
+  );
+
+  // --------------------------------------------------
+  // EXTRACT FIGURES FROM NARRATIVE
+  // --------------------------------------------------
+  //
+  // Examples detected:
+  //
+  // 25,000
+  // 25000
+  // ₹25,000
+  // $25,000.00
+  // 25000.50
+  //
+  // Bucket labels such as:
+  //
+  // 1–30 days
+  // 31–60 days
+  // 61–90 days
+  // 90+ days
+  //
+  // are NOT treated as financial figures.
+  // --------------------------------------------------
+
+const figureRegex =
+  /(?:₹|\$|€|£)\s*-?\d[\d,]*(?:\.\d+)?|-?\d[\d,]*(?:\.\d+)?/g;
+
+const figures = [];
+
+let match;
+
+while (
+  (match = figureRegex.exec(narrative)) !== null
+) {
+  const matchedText = match[0];
+
+  const before =
+    narrative.slice(
+      Math.max(0, match.index - 10),
+      match.index
+    );
+
+  const after =
+    narrative.slice(
+      match.index + matchedText.length,
+      match.index +
+        matchedText.length +
+        10
+    );
+
+  // --------------------------------------------------
+  // IGNORE AGEING BUCKET LABELS
+  // --------------------------------------------------
+  //
+  // Examples:
+  //
+  // 1-30 days
+  // 31-60 days
+  // 61-90 days
+  // 90+ days
+  // over 90 days
+  //
+  // These numbers describe an ageing bucket,
+  // not a financial amount.
+  // --------------------------------------------------
+
+  const isAgeingBucket =
+    /(?:^|\s)(?:1\s*[-–]\s*30|31\s*[-–]\s*60|61\s*[-–]\s*90|90\s*\+)(?:\s*days?)?/i
+      .test(
+        before +
+        matchedText +
+        after
+      ) ||
+    /(?:over|above|more\s+than)\s+90\s+days?/i.test(
+      before +
+      matchedText +
+      after
+    );
+
+  if (isAgeingBucket) {
+    console.log(
+      "Ignoring ageing bucket number:",
+      matchedText
+    );
+
+    continue;
+  }
+
+  const normalized =
+    normalizeNumber(matchedText);
+
+  if (normalized === null) {
+    continue;
+  }
+
+  figures.push({
+    text: matchedText,
+    normalizedValue: normalized,
+  });
+}
+
+  console.log(
+    "Figures found in narrative:",
+    figures
+  );
+
+  // --------------------------------------------------
+  // MATCH EVERY NARRATIVE FIGURE TO SOURCE
+  // --------------------------------------------------
+
+  const unmatched = [];
+  const matched = [];
+
+  for (const figure of figures) {
+    const matches =
+      normalizedSourceFigures.filter(
+        (source) =>
+          source.normalizedValue ===
+          figure.normalizedValue
+      );
+
+    if (matches.length === 0) {
+      unmatched.push(figure);
+
+      continue;
+    }
+
+    matched.push({
+      narrativeFigure: figure.text,
+      value: figure.normalizedValue,
+      sources: matches.map(
+        (source) => source.source
+      ),
+    });
+  }
+
+  console.log(
+    "Narrative figures matched:",
+    matched
+  );
+
+  // --------------------------------------------------
+  // REFUSE NARRATIVE IF ANY FIGURE IS UNMATCHED
+  // --------------------------------------------------
+
+  if (unmatched.length > 0) {
+    console.error(
+      "NARRATIVE VERIFICATION FAILED.",
+      "Unmatched figures:",
+      unmatched
+    );
+
+    return {
+      valid: false,
+      figures,
+      matched,
+      unmatched,
+      message:
+        "Narrative contains figures that cannot be traced to source data.",
+    };
+  }
+
+  console.log(
+    "NARRATIVE VERIFICATION PASSED."
+  );
+
+  return {
+    valid: true,
+    figures,
+    matched,
+    unmatched: [],
+    message:
+      "Every narrative figure matches an authoritative source value.",
+  };
+}
+
   
 
   function replaceTemplateField(placeholder, sourceKey) {
@@ -585,10 +988,18 @@ function populateAllTransactions() {
         sourceKey: "credit_controller_narrative",
       },
     ];
-   for (const field of fields) {
+  for (const field of fields) {
   console.log(
     `Replacing ${field.placeholder} with ${field.sourceKey}`
   );
+
+  if (
+    field.sourceKey ===
+    "credit_controller_narrative"
+  ) {
+    populateVerifiedNarrative();
+    continue;
+  }
 
   replaceTemplateField(
     field.placeholder,
